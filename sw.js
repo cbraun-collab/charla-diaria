@@ -1,4 +1,4 @@
-const CACHE = 'senercom-charla-v1';
+const CACHE = 'senercom-charla-v2';
 const ARCHIVOS = [
   './',
   './index.html',
