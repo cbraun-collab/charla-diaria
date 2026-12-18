@@ -1,4 +1,5 @@
-const CACHE = 'senercom-charla-v4';
+// Network-first: siempre intenta la versión publicada; la caché solo sirve sin señal.
+const CACHE = 'senercom-charla-v5';
 const ARCHIVOS = [
   './',
   './index.html',
@@ -24,16 +25,14 @@ self.addEventListener('fetch', e => {
   if (e.request.url.includes('googleapis.com') || e.request.url.includes('google.com')) {
     return;
   }
+  if (e.request.method !== 'GET') return;
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      if (cached) return cached;
-      return fetch(e.request).then(response => {
-        if (response.ok && e.request.method === 'GET') {
-          const clone = response.clone();
-          caches.open(CACHE).then(c => c.put(e.request, clone));
-        }
-        return response;
-      }).catch(() => cached);
-    })
+    fetch(e.request).then(response => {
+      if (response.ok) {
+        const clone = response.clone();
+        caches.open(CACHE).then(c => c.put(e.request, clone));
+      }
+      return response;
+    }).catch(() => caches.match(e.request))
   );
 });

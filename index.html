@@ -425,7 +425,7 @@
           <li>Toca <strong>Autorizar y guardar en Drive</strong>.</li>
           <li>El PDF se guarda automáticamente en la carpeta de la obra.</li>
         </ol>
-        <div class="manual-tip">💡 Si la carpeta de la obra no existe aún, el PDF queda en la carpeta general hasta que se cree.</div>
+        <div class="manual-tip">💡 Sin obra seleccionada la app no sube el PDF. Si la obra no aparece, pide al administrador que la cree.</div>
       </div>
       <div class="manual-section">
         <h3>📞 Contacto</h3>
@@ -1176,7 +1176,7 @@
       callback:(resp)=>{
         if(resp.error){mostrarEstado('error','✗ Error de autorización',resp.error);return;}
         accessToken=resp.access_token;
-        // Si aún no tenemos obra, intentar cargar clientes
+        // Si aún no tenemos obra, cargar clientes para que la elija (subirArchivo no sube sin obra)
         if(!obraSeleccionada) cargarClientes();
         subirArchivo();
       }
@@ -1184,6 +1184,11 @@
     tokenCliente.requestAccessToken();
   }
   async function subirArchivo(){
+    // Sin obra no se sube: así ningún PDF queda suelto en la carpeta general.
+    if(!carpetaDestinoId||!obraSeleccionada){
+      mostrarEstado('error','✗ Falta seleccionar la obra','Vuelve al paso «Obra», elige cliente y obra, y guarda de nuevo. Si la obra no aparece, avisa al administrador.');
+      return;
+    }
     mostrarEstado('loading','⏳ Generando PDF...','Espere un momento');
     try{
       const doc=await generarPDF();
