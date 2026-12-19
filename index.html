@@ -649,14 +649,14 @@
 
     try {
       const anio = new Date().getFullYear();
-      // Buscar carpeta del año dentro de FOLDER_RAIZ_ID
-      const carpetaAnio = await buscarSubcarpetaAnio(FOLDER_RAIZ_ID, anio);
-      if (!carpetaAnio) {
+      // Año en curso y anterior: una obra se queda en la carpeta de su año hasta terminar (Carlos, 19-12-2026)
+      const carpetasAnio = await buscarCarpetasAnio(FOLDER_RAIZ_ID, [anio, anio - 1]);
+      if (!carpetasAnio.length) {
         wrap.innerHTML = `<div class="warn-box">⚠️ No se encontró la carpeta de proyectos ${anio}. Contacta al administrador.</div>`;
         return;
       }
-      // Listar clientes dentro de esa carpeta
-      const clientes = await listarCarpetas(carpetaAnio);
+      // Listar clientes de esas carpetas; el que está en los dos años aparece una sola vez
+      const clientes = unirClientes(await Promise.all(carpetasAnio.map(listarCarpetas)));
       listaClientes = clientes;
 
       if (!clientes.length) {
@@ -666,7 +666,7 @@
 
       // Si ya había selección previa, restaurarla
       if (clienteSeleccionado) {
-        const match = clientes.find(c => c.id === clienteSeleccionado.id);
+        const match = clientes.find(c => c.id.split(',').includes(clienteSeleccionado.id.split(',')[0]));
         if (match) { mostrarClienteSeleccionado(match); return; }
       }
 
@@ -718,7 +718,8 @@
     const wrap = document.getElementById('selector-obra-wrap');
     wrap.innerHTML = '<div class="obra-cargando"><div class="spinner"></div> Cargando obras…</div>';
     try {
-      const obras = await listarCarpetas(clienteId);
+      // clienteId puede traer una carpeta por año, separadas por coma
+      const obras = (await Promise.all(clienteId.split(',').map(listarCarpetas))).flat();
       listaObras = obras;
       if (!obras.length) {
         wrap.innerHTML = '<div class="warn-box">⚠️ No hay obras para este cliente.</div>';
@@ -791,14 +792,22 @@
     return res.json();
   }
 
-  async function buscarSubcarpetaAnio(parentId, anio) {
-    // Busca carpeta cuyo nombre contenga el año (ej: "1.- PROYECTOS 2026")
+  async function buscarCarpetasAnio(parentId, anios) {
+    // Busca las carpetas cuyo nombre contenga cada año (ej: "1.- PROYECTOS 2026"), en el orden pedido
     const q = encodeURIComponent(`'${parentId}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`);
     const data = await driveGet(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=50`);
     const carpetas = data.files || [];
-    // Buscar la que contenga el año
-    const match = carpetas.find(c => c.name.includes(String(anio)));
-    return match ? match.id : null;
+    return anios.map(a => carpetas.find(c => c.name.includes(String(a)))).filter(Boolean).map(c => c.id);
+  }
+
+  // Junta los clientes de varios años: mismo nombre = un cliente, con los ID de sus carpetas separados por coma
+  function unirClientes(listas) {
+    const porNombre = new Map();
+    listas.flat().forEach(c => {
+      const k = normalizar(c.nombre), ya = porNombre.get(k);
+      if (ya) ya.id += ',' + c.id; else porNombre.set(k, {...c});
+    });
+    return [...porNombre.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   }
 
   async function listarCarpetas(parentId) {
